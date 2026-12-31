@@ -1972,6 +1972,9 @@ type BifrostLLMUsage struct {
 	Cost        *BifrostCost `json:"cost,omitempty"` // Only for the providers which support cost calculation
 	// xAI-specific usage field, normalized into Cost by NormalizeProviderCost.
 	CostInUsdTicks *int64 `json:"cost_in_usd_ticks,omitempty"`
+	// OpenRouter-specific usage fields, folded into Cost by NormalizeBYOKCost.
+	IsBYOK      *bool                `json:"is_byok,omitempty"`
+	CostDetails *UpstreamCostDetails `json:"cost_details,omitempty"`
 	// Laya decision usage: state token accounting and truncation, reported on /v1/decisions.
 	StateTokens        *int     `json:"state_tokens,omitempty"`
 	StateTokensDropped *int     `json:"state_tokens_dropped,omitempty"`
@@ -2515,6 +2518,28 @@ func (u *BifrostLLMUsage) NormalizeProviderCost() {
 	u.Cost = costFromUSDTicks(u.CostInUsdTicks)
 }
 
+// UpstreamCostDetails is OpenRouter's usage.cost_details.
+type UpstreamCostDetails struct {
+	UpstreamInferenceCost *float64 `json:"upstream_inference_cost,omitempty"`
+}
+
+// NormalizeBYOKCost makes Cost the full price of a call OpenRouter ran on the
+// caller's own provider key.
+func (u *BifrostLLMUsage) NormalizeBYOKCost() {
+	if u == nil {
+		return
+	}
+	u.Cost = costWithBYOKCharge(u.Cost, u.IsBYOK, u.CostDetails)
+	u.IsBYOK, u.CostDetails = nil, nil
+}
+
+func costWithBYOKCharge(cost *BifrostCost, isBYOK *bool, details *UpstreamCostDetails) *BifrostCost {
+	if isBYOK == nil || !*isBYOK || details == nil || details.UpstreamInferenceCost == nil || *details.UpstreamInferenceCost <= 0 {
+		return cost
+	}
+	return cost.Add(&BifrostCost{TotalCost: *details.UpstreamInferenceCost})
+}
+
 // DeepCopy returns a copy whose mutable pointer children are all cloned, so a
 // caller can attach cost or edit any nested field without mutating a usage shared
 // with the client-facing response. Returns nil for a nil receiver.
@@ -2547,6 +2572,15 @@ func (u *BifrostLLMUsage) DeepCopy() *BifrostLLMUsage {
 	if u.CostInUsdTicks != nil {
 		t := *u.CostInUsdTicks
 		c.CostInUsdTicks = &t
+	}
+	if u.IsBYOK != nil {
+		c.IsBYOK = new(*u.IsBYOK)
+	}
+	if u.CostDetails != nil {
+		c.CostDetails = &UpstreamCostDetails{}
+		if cost := u.CostDetails.UpstreamInferenceCost; cost != nil {
+			c.CostDetails.UpstreamInferenceCost = new(*cost)
+		}
 	}
 	if u.Speed != nil {
 		s := *u.Speed

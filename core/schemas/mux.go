@@ -1124,6 +1124,8 @@ func (cu *BifrostLLMUsage) ToResponsesResponseUsage() *ResponsesResponseUsage {
 		TotalTokens:    cu.TotalTokens,
 		Cost:           cu.Cost,
 		CostInUsdTicks: cu.CostInUsdTicks,
+		IsBYOK:         cu.IsBYOK,
+		CostDetails:    cu.CostDetails,
 	}
 
 	if cu.PromptTokensDetails != nil {
@@ -1163,6 +1165,8 @@ func (ru *ResponsesResponseUsage) ToBifrostLLMUsage() *BifrostLLMUsage {
 		TotalTokens:      ru.TotalTokens,
 		Cost:             ru.Cost,
 		CostInUsdTicks:   ru.CostInUsdTicks,
+		IsBYOK:           ru.IsBYOK,
+		CostDetails:      ru.CostDetails,
 	}
 
 	if ru.InputTokensDetails != nil {
