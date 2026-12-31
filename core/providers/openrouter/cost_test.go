@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/valyala/fasthttp"
 
-	bifrost "github.com/maximhq/bifrost/core"
 	"github.com/maximhq/bifrost/core/schemas"
 )
 
@@ -78,6 +77,19 @@ func TestCostIncludesTheProviderCharge(t *testing.T) {
 
 var testKey = schemas.Key{Value: schemas.SecretVar{Val: "test-key"}}
 
+type discardLogger struct{}
+
+func (discardLogger) Debug(string, ...any)                   {}
+func (discardLogger) Info(string, ...any)                    {}
+func (discardLogger) Warn(string, ...any)                    {}
+func (discardLogger) Error(string, ...any)                   {}
+func (discardLogger) Fatal(string, ...any)                   {}
+func (discardLogger) SetLevel(schemas.LogLevel)              {}
+func (discardLogger) SetOutputType(schemas.LoggerOutputType) {}
+func (discardLogger) LogHTTPRequest(schemas.LogLevel, string) schemas.LogEventBuilder {
+	return schemas.NoopLogEvent
+}
+
 func assertCost(t *testing.T, want float64, cost *schemas.BifrostCost) {
 	t.Helper()
 	require.NotNil(t, cost)
@@ -103,7 +115,7 @@ func providerReplying(t *testing.T, contentType, body string) *OpenRouterProvide
 		client:          client,
 		streamingClient: client,
 		networkConfig:   schemas.NetworkConfig{BaseURL: server.URL},
-		logger:          bifrost.NewDefaultLogger(schemas.LogLevelError),
+		logger:          discardLogger{},
 	}
 }
 
