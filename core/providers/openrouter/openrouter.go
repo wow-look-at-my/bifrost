@@ -395,7 +395,7 @@ func (provider *OpenRouterProvider) TextCompletionStream(ctx *schemas.BifrostCon
 
 // ChatCompletion performs a chat completion request to the OpenRouter API.
 func (provider *OpenRouterProvider) ChatCompletion(ctx *schemas.BifrostContext, key schemas.Key, request *schemas.BifrostChatRequest) (*schemas.BifrostChatResponse, *schemas.BifrostError) {
-	return openai.HandleOpenAIChatCompletionRequest(
+	response, bifrostErr := openai.HandleOpenAIChatCompletionRequest(
 		ctx,
 		provider.client,
 		provider.networkConfig.BaseURL+providerUtils.GetPathFromContext(ctx, "/v1/chat/completions"),
@@ -410,6 +410,11 @@ func (provider *OpenRouterProvider) ChatCompletion(ctx *schemas.BifrostContext, 
 		nil,
 		provider.logger,
 	)
+	if bifrostErr != nil {
+		return nil, bifrostErr
+	}
+	response.Usage.NormalizeBYOKCost()
+	return response, nil
 }
 
 // ChatCompletionStream performs a streaming chat completion request to the OpenRouter API.
@@ -433,16 +438,22 @@ func (provider *OpenRouterProvider) ChatCompletionStream(ctx *schemas.BifrostCon
 		nil,
 		parseOpenRouterError,
 		nil,
-		nil,
+		normalizeChatStreamCost,
 		nil,
 		provider.logger,
 		postHookSpanFinalizer,
 	)
 }
 
+// normalizeChatStreamCost runs on each chat stream chunk, before the shared handler collects its usage.
+func normalizeChatStreamCost(response *schemas.BifrostChatResponse) *schemas.BifrostChatResponse {
+	response.Usage.NormalizeBYOKCost()
+	return response
+}
+
 // Responses performs a responses request to the OpenRouter API.
 func (provider *OpenRouterProvider) Responses(ctx *schemas.BifrostContext, key schemas.Key, request *schemas.BifrostResponsesRequest) (*schemas.BifrostResponsesResponse, *schemas.BifrostError) {
-	return openai.HandleOpenAIResponsesRequest(
+	response, bifrostErr := openai.HandleOpenAIResponsesRequest(
 		ctx,
 		provider.client,
 		provider.networkConfig.BaseURL+providerUtils.GetPathFromContext(ctx, "/v1/responses"),
@@ -457,6 +468,11 @@ func (provider *OpenRouterProvider) Responses(ctx *schemas.BifrostContext, key s
 		nil,
 		provider.logger,
 	)
+	if bifrostErr != nil {
+		return nil, bifrostErr
+	}
+	response.Usage.NormalizeBYOKCost()
+	return response, nil
 }
 
 // ResponsesStream performs a streaming responses request to the OpenRouter API.
@@ -476,11 +492,19 @@ func (provider *OpenRouterProvider) ResponsesStream(ctx *schemas.BifrostContext,
 		nil,
 		parseOpenRouterError,
 		nil,
-		nil,
+		normalizeResponsesStreamCost,
 		nil,
 		provider.logger,
 		postHookSpanFinalizer,
 	)
+}
+
+// normalizeResponsesStreamCost runs on each responses stream event. Only the terminal event has usage.
+func normalizeResponsesStreamCost(response *schemas.BifrostResponsesStreamResponse) *schemas.BifrostResponsesStreamResponse {
+	if response.Response != nil {
+		response.Response.Usage.NormalizeBYOKCost()
+	}
+	return response
 }
 
 // Embedding performs an embedding request to the OpenRouter API.

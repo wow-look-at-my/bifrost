@@ -1512,6 +1512,10 @@ type ResponsesResponseUsage struct {
 	ServerSideToolUsageDetails *ResponsesServerSideToolUsageDetails `json:"server_side_tool_usage_details,omitempty"`
 	ContextDetails             *ResponsesContextDetails             `json:"context_details,omitempty"`
 
+	// OpenRouter-specific usage fields, folded into Cost by NormalizeBYOKCost.
+	IsBYOK      *bool                `json:"is_byok,omitempty"`
+	CostDetails *UpstreamCostDetails `json:"cost_details,omitempty"`
+
 	InputTokensExplicitZero  bool `json:"-"` // Preserve reported zeros when converting back to Chat.
 	OutputTokensExplicitZero bool `json:"-"`
 }
@@ -1534,6 +1538,15 @@ func (u *ResponsesResponseUsage) NormalizeProviderCost() {
 		return
 	}
 	u.Cost = costFromUSDTicks(u.CostInUsdTicks)
+}
+
+// NormalizeBYOKCost mirrors BifrostLLMUsage.NormalizeBYOKCost for the responses path.
+func (u *ResponsesResponseUsage) NormalizeBYOKCost() {
+	if u == nil {
+		return
+	}
+	u.Cost = costWithBYOKCharge(u.Cost, u.IsBYOK, u.CostDetails)
+	u.IsBYOK, u.CostDetails = nil, nil
 }
 
 // ResponsesServerSideToolUsageDetails holds per-tool call counts returned by xAI.
